@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Desafio da Lareira - Final</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #2c3e50;
+            color: white;
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+        h1 { margin-bottom: 5px; font-size: 22px; text-shadow: 2px 2px #c0392b; }
+        
+        #gameContainer {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+
+        canvas {
+            border: 4px solid #fff;
+            border-radius: 4px;
+            box-shadow: 0 0 25px rgba(255, 0, 0, 0.3);
+            cursor: pointer;
+            background-color: #333;
+        }
+
+        /* UI de Estatísticas */
+        #ui {
+            margin-top: 10px;
+            display: flex;
+            gap: 20px;
+            font-size: 18px;
+            background: rgba(255,255,255,0.1);
+            padding: 10px 20px;
+            border-radius: 20px;
+            width: 400px;
+            justify-content: space-around;
+        }
+        .stat-box { text-align: center; }
+        .label { font-size: 12px; color: #aaa; display: block; }
+        .value { font-size: 20px; font-weight: bold; color: #f1c40f; }
+        .danger { color: #e74c3c; }
+
+        /* Estilos do Sandbox */
+        #sandbox {
+            background: #34495e;
+            padding: 15px;
+            border-radius: 8px;
+            width: 250px;
+            box-shadow: 0 0 15px rgba(0,0,0,0.5);
+            margin-top: 40px;
+        }
+        #sandbox.locked {
+            background: #2c3e50;
+            opacity: 0.5;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+        #sandbox h2 { 
+            margin-top: 0; 
+            color: #f39c12; 
+            border-bottom: 1px solid #7f8c8d;
+            padding-bottom: 5px;
+            font-size: 18px;
+        }
+        .control-group { margin-bottom: 15px; }
+        .control-group label { display: block; margin-bottom: 5px; font-size: 14px; }
+        .control-group input[type="range"] { width: 100%; }
+        .control-group input[type="number"] {
+            width: 60px;
+            padding: 5px;
+            border-radius: 3px;
+            border: none;
+            background: #2c3e50;
+            color: white;
+            text-align: center;
+        }
+        #sandbox-toggle { margin-bottom: 15px; }
+        
+        .cooldown-text { 
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #e67e22;
+            font-size: 40px;
+            font-weight: bold;
+            z-index: 10;
+            opacity: 0;
+            transition: opacity 0.1s;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>🎅 Acerte a Lareira! 🎁</h1>
+    
+    <div id="gameContainer">
+        <div style="position: relative;">
+            <canvas id="gameCanvas" width="400" height="600"></canvas>
+            <div id="cooldownMessage" class="cooldown-text">AGUARDE!</div>
+        </div>
+        
+        <div id="sandbox" class="locked">
+            <h2 id="sandboxTitle">🛠️ MODO SANDBOX (Bloqueado)</h2>
+
+            <div id="unlockInfo" style="color: #f1c40f; text-align: center; margin-bottom: 10px;">
+                Complete a Fase 2 para Desbloquear!
+            </div>
+
+            <div id="sandboxControls" style="display: none;">
+                <div id="sandbox-toggle" class="control-group">
+                    <input type="checkbox" id="toggleSandbox">
+                    <label for="toggleSandbox">Ativar Sandbox (Desativa Fases)</label>
+                </div>
+
+                <div class="control-group">
+                    <input type="checkbox" id="disableCooldown">
+                    <label for="disableCooldown">Remover Cooldown (Lançamento Rápido)</label>
+                </div>
+
+                <div class="control-group">
+                    <label for="speedRange">Velocidade da Lareira: <span id="speedValue">0</span></label>
+                    <input type="range" id="speedRange" min="0" max="25" value="0">
+                </div>
+
+                <div class="control-group">
+                    <label for="ammoInput">Presentes Iniciais (Munição):</label>
+                    <input type="number" id="ammoInput" min="1" max="99" value="10">
+                </div>
+            </div>
+            
+            <p style="font-size:12px; color:#aaa; margin-top: 20px;">* Clique no jogo para aplicar as mudanças do Sandbox ou avançar nas fases.</p>
+        </div>
+    </div>
+
+    <div id="ui">
+        <div class="stat-box">
+            <span class="label">FASE</span>
+            <span id="levelDisplay" class="value">1</span>
+        </div>
+        <div class="stat-box">
+            <span class="label">FALTAM</span>
+            <span id="toNextLevel" class="value">5</span>
+        </div>
+        <div class="stat-box">
+            <span class="label">MUNIÇÃO 🎁</span>
+            <span id="ammoDisplay" class="value">10</span>
+        </div>
+        <div class="stat-box">
+            <span class="label">COOLDOWN</span>
+            <span id="cooldownIndicator" class="value danger">PRONTO</span>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // UI Elements
+    const levelDisplay = document.getElementById('levelDisplay');
+    const toNextLevelDisplay = document.getElementById('toNextLevel');
+    const ammoDisplay = document.getElementById('ammoDisplay');
+    const cooldownIndicator = document.getElementById('cooldownIndicator');
+    const cooldownMessage = document.getElementById('cooldownMessage');
+    
+    // Sandbox Elements
+    const sandboxDiv = document.getElementById('sandbox');
+    const sandboxTitle = document.getElementById('sandboxTitle');
+    const unlockInfo = document.getElementById('unlockInfo');
+    const sandboxControls = document.getElementById('sandboxControls');
+    const toggleSandbox = document.getElementById('toggleSandbox');
+    const disableCooldown = document.getElementById('disableCooldown'); // Novo controle
+    const speedRange = document.getElementById('speedRange');
+    const speedValueDisplay = document.getElementById('speedValue');
+    const ammoInput = document.getElementById('ammoInput');
+
+    // Game Config
+    let gameState = 'START'; 
+    let level = 1;
+    let scoreInLevel = 0;
+    const requiredScore = 5; 
+    
+    let maxAmmo = 10;       
+    let currentAmmo = 10;   
+
+    // Cooldown Config
+    let lastShotTime = 0;
+    const baseCooldownTime = 1000; // 1 segundo (1000ms)
+
+    // Sandbox Config
+    let isSandboxMode = false;
+    let sandboxSpeed = 0;
+    let sandboxAmmo = 10;
+    let sandboxUnlocked = false; // Estado de desbloqueio
+
+    // Níveis de Dificuldade
+    const levels = {
+        1: { targetSpeed: 0, targetWidth: 120 },
+        2: { targetSpeed: 4, targetWidth: 100 },
+        3: { targetSpeed: 7, targetWidth: 90 },
+        4: { targetSpeed: 10, targetWidth: 70 },
+        5: { targetSpeed: 15, targetWidth: 50 }
+    };
+
+    // Objetos
+    const player = { x: 200, y: 550 };
+    let target = { x: 150, y: 70, width: 100, height: 60, speed: 0, direction: 1 };
+    
+    let presents = [];
+    let particles = [];
+
+    // --- Lógica Principal ---
+
+    function checkUnlockSandbox() {
+        if (level >= 3 && !sandboxUnlocked) {
+            sandboxUnlocked = true;
+            sandboxDiv.classList.remove('locked');
+            sandboxTitle.innerText = "🛠️ MODO SANDBOX (Desbloqueado)";
+            unlockInfo.style.display = 'none';
+            sandboxControls.style.display = 'block';
+        }
+    }
+
+    function resetLevel() {
+        checkUnlockSandbox(); // Verifica se o Sandbox deve ser desbloqueado
+
+        if (isSandboxMode) {
+            target.speed = sandboxSpeed;
+            target.width = 100 - (sandboxSpeed * 2); 
+            level = 'SANDBOX';
+            currentAmmo = sandboxAmmo;
+        } else {
+            const config = levels[level];
+            target.width = config.targetWidth;
+            target.speed = config.targetSpeed;
+            currentAmmo = maxAmmo;
+        }
+        
+        // Reset de acertos
+        scoreInLevel = 0;
+        
+        target.x = canvas.width / 2 - target.width / 2;
+        presents = [];
+        particles = [];
+        updateUI();
+    }
+
+    function updateUI() {
+        levelDisplay.innerText = isSandboxMode ? `SB (${sandboxSpeed}x)` : level;
+        
+        // CORREÇÃO DO BUG: Garantir que o contador volte a 5 após a transição de fase
+        toNextLevelDisplay.innerText = Math.max(0, requiredScore - scoreInLevel); 
+        
+        ammoDisplay.innerText = currentAmmo;
+        
+        // Alerta de munição
+        if(currentAmmo <= 3) ammoDisplay.classList.add('danger');
+        else ammoDisplay.classList.remove('danger');
+        
+        // Indicador de Cooldown
+        if (disableCooldown.checked && isSandboxMode) {
+            cooldownIndicator.innerText = "OFF";
+            cooldownIndicator.classList.remove('danger');
+        } else {
+            const timeSinceLastShot = Date.now() - lastShotTime;
+            if (timeSinceLastShot < baseCooldownTime) {
+                const remaining = ((baseCooldownTime - timeSinceLastShot) / 1000).toFixed(1);
+                cooldownIndicator.innerText = `${remaining}s`;
+                cooldownIndicator.classList.add('danger');
+            } else {
+                cooldownIndicator.innerText = "PRONTO";
+                cooldownIndicator.classList.remove('danger');
+            }
+        }
+    }
+
+    // Controles
+    canvas.addEventListener('mousedown', handleInput);
+    canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(); });
+
+    function handleInput() {
+        if (gameState === 'START' || gameState === 'GAMEOVER' || gameState === 'VICTORY') {
+            startGame();
+        } else if (gameState === 'PLAYING') {
+            shoot();
+        }
+    }
+
+    function shoot() {
+        const now = Date.now();
+        
+        // 1. Verificar Cooldown
+        const cooldownActive = !(isSandboxMode && disableCooldown.checked);
+
+        if (cooldownActive && (now - lastShotTime < baseCooldownTime)) {
+            cooldownMessage.style.opacity = 1;
+            setTimeout(() => { cooldownMessage.style.opacity = 0; }, 300);
+            return; 
+        }
+
+        // 2. Só atira se tiver munição
+        if (currentAmmo > 0) {
+            currentAmmo--;
+            lastShotTime = now; // Atualiza o tempo do último tiro
+            updateUI();
+            
+            presents.push({
+                x: player.x - 15,
+                y: player.y - 40,
+                width: 30,
+                height: 30,
+                speed: 10,
+                active: true
+            });
+        }
+    }
+
+    function startGame() {
+        if (!isSandboxMode) level = 1;
+        gameState = 'PLAYING';
+        resetLevel();
+    }
+
+    // --- Sandbox Logic ---
+    toggleSandbox.addEventListener('change', (e) => {
+        isSandboxMode = e.target.checked;
+        if (isSandboxMode) {
+             level = 'SANDBOX';
+        } else {
+             level = 1;
+        }
+        if (gameState !== 'START') startGame();
+        else updateUI();
+    });
+
+    disableCooldown.addEventListener('change', () => {
+        updateUI(); // Atualiza imediatamente o indicador de cooldown
+    });
+
+    speedRange.addEventListener('input', (e) => {
+        sandboxSpeed = parseInt(e.target.value);
+        speedValueDisplay.innerText = sandboxSpeed;
+        if (isSandboxMode && gameState === 'PLAYING') {
+            target.speed = sandboxSpeed; 
+        }
+    });
+    speedValueDisplay.innerText = speedRange.value;
+
+    ammoInput.addEventListener('change', (e) => {
+        sandboxAmmo = parseInt(e.target.value);
+        if (isSandboxMode && gameState === 'PLAYING') {
+            currentAmmo = sandboxAmmo;
+        }
+    });
+
+    // --- Atualização e Física ---
+    function update() {
+        if (gameState !== 'PLAYING') return;
+
+        // 1. Mover Lareira (Alvo)
+        target.x += target.speed * target.direction;
+        if (target.x <= 10 || target.x + target.width >= canvas.width - 10) {
+            target.direction *= -1;
+        }
+
+        // 2. Mover Presentes
+        let activePresentsCount = 0;
+
+        for (let i = 0; i < presents.length; i++) {
+            let p = presents[i];
+            if (!p.active) continue;
+            
+            activePresentsCount++;
+            p.y -= p.speed;
+
+            // Colisão (Acerto)
+            if (p.x + p.width/2 > target.x &&
+                p.x + p.width/2 < target.x + target.width &&
+                p.y < target.y + target.height - 20 && 
+                p.y > target.y) {
+                
+                p.active = false;
+                scoreInLevel++;
+                createExplosion(p.x, p.y, '#f1c40f');
+                updateUI();
+
+                // Checa progressão
+                if (scoreInLevel >= requiredScore && !isSandboxMode) {
+                    level++;
+                    checkUnlockSandbox(); // Verifica desbloqueio aqui também
+                    if (level > 5) gameState = 'VICTORY';
+                    else {
+                        gameState = 'LEVEL_TRANSITION';
+                        setTimeout(() => {
+                            gameState = 'PLAYING';
+                            resetLevel();
+                        }, 1000);
+                        return;
+                    }
+                }
+            }
+
+            // Saiu da tela (Erro)
+            if (p.y < -50) {
+                p.active = false;
+                createExplosion(p.x, 0, '#7f8c8d'); 
+            }
+        }
+        
+        presents = presents.filter(p => p.active);
+
+        // 3. Checar Derrota (Sem munição e sem presentes voando)
+        if (currentAmmo === 0 && activePresentsCount === 0 && scoreInLevel < requiredScore) {
+            gameState = 'GAMEOVER';
+        }
+
+        updateParticles();
+        updateUI(); 
+    }
+
+    // --- Desenho (Visual) ---
+
+    function drawBackground() {
+        // 1. Parede de Tijolos (Roxa)
+        ctx.fillStyle = '#8e44ad'; 
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        ctx.fillStyle = '#6c3483'; 
+        const brickHeight = 40;
+        const brickWidth = 80;
+        for(let y = 0; y < canvas.height; y += brickHeight) {
+            let offset = (y / brickHeight) % 2 === 0 ? 0 : brickWidth / 2;
+            for(let x = -40; x < canvas.width; x += brickWidth + 5) {
+                ctx.fillRect(x + offset, y + 5, brickWidth, brickHeight - 5);
+            }
+        }
+
+        // 2. Chão
+        ctx.fillStyle = '#5d4037'; 
+        ctx.fillRect(0, 550, canvas.width, 50);
+        // Tapete
+        ctx.fillStyle = '#c0392b';
+        ctx.fillRect(50, 560, 300, 30);
+    }
+
+    function draw() {
+        drawBackground();
+        drawParticles();
+
+        if (gameState === 'PLAYING' || gameState === 'LEVEL_TRANSITION') {
+            // Desenhar Lareira
+            ctx.fillStyle = '#d35400';
+            ctx.fillRect(target.x - 10, target.y - 10, target.width + 20, target.height + 20);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(target.x, target.y, target.width, target.height);
+            ctx.font = "30px Arial";
+            ctx.textAlign = "center";
+            ctx.fillText("🔥🔥", target.x + target.width/2, target.y + 45);
+
+            // Desenhar Jogador
+            ctx.font = "50px Arial";
+            ctx.fillText("🎅", player.x, player.y + 20);
+            
+            // Desenhar Presente na Mão (se houver munição)
+            if (currentAmmo > 0 || presents.length > 0) {
+                 ctx.font = "20px Arial";
+                 ctx.fillText("🎁", player.x + 25, player.y - 10);
+            }
+
+            // Desenhar Presentes Voando
+            for (let p of presents) {
+                if(p.active) {
+                    ctx.font = "30px Arial";
+                    ctx.fillText("🎁", p.x + p.width/2, p.y + 25);
+                }
+            }
+        } 
+        
+        if (gameState === 'LEVEL_TRANSITION') {
+            drawOverlay(`FASE ${isSandboxMode ? 'SANDBOX' : level-1} COMPLETA!`, "Preparando próxima fase...", "");
+        }
+        else if (gameState === 'START') {
+            drawOverlay("🎄 DESAFIO DE NATAL 🎄", "5 acertos para avançar. Cooldown de 1s.", "Clique para começar");
+        }
+        else if (gameState === 'GAMEOVER') {
+            drawOverlay("🎅 FIM DE JOGO!", "Acabou a munição! Recomece no Sandbox ou Fase 1.", "Clique para tentar de novo");
+        }
+        else if (gameState === 'VICTORY') {
+            drawOverlay("⭐ VOCÊ VENCEU! ⭐", "Todas as 5 Fases completadas!", "Feliz Natal!");
+            createConfetti();
+        }
+    }
+
+    function drawOverlay(title, subtitle, action) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        ctx.fillStyle = '#f1c40f';
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 30px Arial';
+        ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 40);
+        
+        ctx.fillStyle = '#fff';
+        ctx.font = '20px Arial';
+        ctx.fillText(subtitle, canvas.width / 2, canvas.height / 2 + 10);
+        
+        ctx.fillStyle = '#aaa';
+        ctx.font = '16px Arial';
+        ctx.fillText(action, canvas.width / 2, canvas.height / 2 + 50);
+    }
+
+    // --- Efeitos de Partículas ---
+    function createExplosion(x, y, color) {
+        for (let i = 0; i < 10; i++) {
+            particles.push({
+                x: x + 15, y: y + 15,
+                vx: (Math.random() - 0.5) * 8,
+                vy: (Math.random() - 0.5) * 8,
+                life: 1.0,
+                color: color
+            });
+        }
+    }
+
+    function createConfetti() {
+        if(Math.random() > 0.8) {
+            particles.push({
+                x: Math.random() * canvas.width, y: -10,
+                vx: 0, vy: Math.random() * 5 + 2,
+                life: 2.0,
+                color: `hsl(${Math.random()*360}, 100%, 50%)`
+            });
+        }
+    }
+
+    function updateParticles() {
+        for (let p of particles) {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.03;
+        }
+        particles = particles.filter(p => p.life > 0);
+    }
+
+    function drawParticles() {
+        for (let p of particles) {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1.0;
+    }
+
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+    loop();
+
+</script>
+</body>
+</html>
